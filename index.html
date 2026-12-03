@@ -1,0 +1,1765 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CURRICULUM ANALYTICS / PROJECT 05 - Mạng lưới tích hợp liên môn lớp 4</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- D3.js cho đồ thị mạng lưới Force-Directed chuẩn xác -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+    <!-- Font Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #F4F6FA;
+            color: #1E293B;
+        }
+        .card-dashboard {
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 16px;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+            transition: all 0.2s ease;
+        }
+        .card-dashboard:hover {
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94A3B8;
+        }
+        #network-container svg {
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+        #network-container svg:active {
+            cursor: grabbing;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Thông báo Toast (Thay thế alert()) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- HEADER -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-600 text-white font-bold text-sm shadow-sm">
+                            05
+                        </span>
+                        <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+                            CURRICULUM ANALYTICS <span class="text-indigo-600 mx-1">/</span> PROJECT 05
+                        </h1>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-1 font-medium">
+                        Mạng lưới tích hợp liên môn trong Chương trình GDPT 2018 lớp 4 (5 môn: Tiếng Việt, Toán, Khoa học, Lịch sử và Địa lí, Đạo đức)
+                    </p>
+                </div>
+
+                <!-- Thanh công cụ dữ liệu -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="loadSampleData()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+                        <i data-lucide="database" class="w-3.5 h-3.5 text-indigo-600"></i>
+                        Dữ liệu chuẩn (31 nút • 18 cạnh)
+                    </button>
+
+                    <button onclick="toggleUploadModal(true)" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                        Nạp CSV (Nodes / Edges)
+                    </button>
+
+                    <div class="h-5 w-[1px] bg-slate-200 hidden sm:block mx-0.5"></div>
+
+                    <button onclick="exportNodesCSV()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm transition" title="Xuất tệp Nodes.csv chuẩn UTF-8 cho Gephi">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        Nodes.csv
+                    </button>
+
+                    <button onclick="exportEdgesCSV()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-blue-600 text-white hover:bg-blue-700 shadow-sm transition" title="Xuất tệp Edges.csv chuẩn UTF-8 cho Gephi">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        Edges.csv
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- PHẦN 1: CÁC CHỈ SỐ TỔNG QUAN (4 THẺ KPI) -->
+        <section aria-label="Chỉ số tổng quan">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- KPI 1: RECORDS -->
+                <div class="card-dashboard p-5 relative overflow-hidden">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">RECORDS (TỔNG YCCĐ)</span>
+                        <span class="p-2 rounded-lg bg-indigo-50 text-indigo-600">
+                            <i data-lucide="layers" class="w-4 h-4"></i>
+                        </span>
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span id="kpi-records" class="text-3xl font-extrabold text-indigo-600">31</span>
+                        <span class="text-xs font-medium text-slate-500">nút YCCĐ / 5 môn</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-2">Từ 289 YCCĐ (TV: 42 • Toán: 56 • KH: 70 • LS&ĐL: 90 • ĐĐ: 31)</p>
+                </div>
+
+                <!-- KPI 2: COVERAGE -->
+                <div class="card-dashboard p-5 relative overflow-hidden">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">COVERAGE (ĐỘ BAO PHỦ)</span>
+                        <span class="p-2 rounded-lg bg-emerald-50 text-emerald-600">
+                            <i data-lucide="share-2" class="w-4 h-4"></i>
+                        </span>
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span id="kpi-coverage" class="text-3xl font-extrabold text-emerald-600">100.0%</span>
+                        <span id="kpi-connected-nodes" class="text-xs font-medium text-slate-500">(31 nút liên kết)</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-2">Tỷ lệ YCCĐ có ≥ 1 kết nối liên môn hợp lệ</p>
+                </div>
+
+                <!-- KPI 3: CATEGORIES -->
+                <div class="card-dashboard p-5 relative overflow-hidden">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">CATEGORIES (NHÓM / TIÊU CHÍ)</span>
+                        <span class="p-2 rounded-lg bg-amber-50 text-amber-600">
+                            <i data-lucide="tag" class="w-4 h-4"></i>
+                        </span>
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span id="kpi-categories" class="text-3xl font-extrabold text-amber-600">5</span>
+                        <span class="text-xs font-medium text-slate-500">môn / 4 tiêu chí</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-2">Khái niệm, Vấn đề, Kỹ năng, Sản phẩm</p>
+                </div>
+
+                <!-- KPI 4: REVIEW -->
+                <div class="card-dashboard p-5 relative overflow-hidden">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">REVIEW (CẦN KIỂM CHỨNG)</span>
+                        <span class="p-2 rounded-lg bg-purple-50 text-purple-600">
+                            <i data-lucide="shield-alert" class="w-4 h-4"></i>
+                        </span>
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span id="kpi-review" class="text-3xl font-extrabold text-purple-600">0</span>
+                        <span class="text-xs font-medium text-slate-500">cạnh chờ duyệt</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-2">Đã thẩm định & chấp nhận: <strong id="kpi-accepted-edges" class="text-slate-600">18</strong> cạnh</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- PHẦN 2 & 3: MẠNG LƯỚI TƯƠNG TÁC + NETWORK DENSITY -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- CỘT TRÁI (8 CỘT): CROSS-SUBJECT LINKS & GEPHI INTERACTIVE NETWORK -->
+            <div class="lg:col-span-8 card-dashboard p-5 flex flex-col">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Cross-subject links & Mạng lưới liên môn</h2>
+                        <p class="text-xs text-slate-500">Trực quan hóa kết nối giữa các YCCĐ thuộc 5 môn học lớp 4</p>
+                    </div>
+                    <!-- Tabs chuyển đổi chế độ xem -->
+                    <div class="inline-flex rounded-xl bg-slate-100 p-1 self-start">
+                        <button id="tab-btn-network" onclick="switchViewTab('network')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-indigo-600 shadow-sm transition">
+                            Mạng lưới Gephi
+                        </button>
+                        <button id="tab-btn-matrix" onclick="switchViewTab('matrix')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                            10 Cặp môn học
+                        </button>
+                    </div>
+                </div>
+
+                <!-- CHẾ ĐỘ 1: ĐỒ THỊ MẠNG LƯỚI TƯƠNG TÁC (FORCE-DIRECTED) -->
+                <div id="view-network" class="flex-1 flex flex-col mt-4">
+                    <!-- Bộ lọc tương tác -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                            <span class="font-semibold text-slate-500 mr-1">Tiêu chí:</span>
+                            <button onclick="filterByCriterion('ALL')" data-crit="ALL" class="crit-btn px-2.5 py-1 rounded-lg font-medium bg-indigo-600 text-white transition">Tất cả</button>
+                            <button onclick="filterByCriterion('Khái niệm')" data-crit="Khái niệm" class="crit-btn px-2.5 py-1 rounded-lg font-medium bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">Khái niệm</button>
+                            <button onclick="filterByCriterion('Vấn đề')" data-crit="Vấn đề" class="crit-btn px-2.5 py-1 rounded-lg font-medium bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">Vấn đề</button>
+                            <button onclick="filterByCriterion('Kỹ năng')" data-crit="Kỹ năng" class="crit-btn px-2.5 py-1 rounded-lg font-medium bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">Kỹ năng</button>
+                            <button onclick="filterByCriterion('Sản phẩm')" data-crit="Sản phẩm" class="crit-btn px-2.5 py-1 rounded-lg font-medium bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">Sản phẩm</button>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="resetZoom()" class="px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-100" title="Căn giữa mạng lưới">
+                                <i data-lucide="maximize-2" class="w-3.5 h-3.5 inline"></i> Căn giữa
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Chú giải 5 môn học -->
+                    <div class="flex flex-wrap items-center gap-3 mb-2 text-xs">
+                        <button onclick="toggleSubjectFilter('Tiếng Việt')" class="sub-legend inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-medium cursor-pointer" data-sub="Tiếng Việt">
+                            <span class="w-2.5 h-2.5 rounded-full bg-[#4F46E5]"></span> Tiếng Việt
+                        </button>
+                        <button onclick="toggleSubjectFilter('Toán')" class="sub-legend inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium cursor-pointer" data-sub="Toán">
+                            <span class="w-2.5 h-2.5 rounded-full bg-[#10B981]"></span> Toán
+                        </button>
+                        <button onclick="toggleSubjectFilter('Khoa học')" class="sub-legend inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium cursor-pointer" data-sub="Khoa học">
+                            <span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B]"></span> Khoa học
+                        </button>
+                        <button onclick="toggleSubjectFilter('Lịch sử và Địa lí')" class="sub-legend inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 font-medium cursor-pointer" data-sub="Lịch sử và Địa lí">
+                            <span class="w-2.5 h-2.5 rounded-full bg-[#F43F5E]"></span> Lịch sử & Địa lí
+                        </button>
+                        <button onclick="toggleSubjectFilter('Đạo đức')" class="sub-legend inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200 font-medium cursor-pointer" data-sub="Đạo đức">
+                            <span class="w-2.5 h-2.5 rounded-full bg-[#8B5CF6]"></span> Đạo đức
+                        </button>
+                    </div>
+
+                    <!-- Khung Canvas SVG D3 Network -->
+                    <div id="network-container" class="relative w-full h-[380px] sm:h-[420px] bg-slate-50/70 rounded-xl border border-slate-200 overflow-hidden">
+                        <div class="absolute bottom-2.5 left-3 z-10 text-[11px] text-slate-400 pointer-events-none bg-white/80 backdrop-blur px-2 py-1 rounded-md border border-slate-100">
+                            Kéo thả nút • Cuộn chuột thu phóng • Nhấp vào nút hoặc đường nối để xem chi tiết
+                        </div>
+                    </div>
+
+                    <!-- Panel chi tiết khi Click vào Nút hoặc Cạnh -->
+                    <div id="inspector-panel" class="mt-3 p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-100 text-xs">
+                        <div class="flex items-start gap-2.5">
+                            <i data-lucide="info" class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5"></i>
+                            <div id="inspector-content" class="text-slate-600 leading-relaxed">
+                                <strong>Hướng dẫn khám phá:</strong> Nhấp vào bất kỳ <strong>nút YCCĐ</strong> (hình tròn) hoặc <strong>cạnh kết nối</strong> (đường nối) trên đồ thị để xem mã YCCĐ gốc, từ khóa, lý do kết nối và ý nghĩa sư phạm.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CHẾ ĐỘ 2: BIỂU ĐỒ 10 CẶP MÔN HỌC -->
+                <div id="view-matrix" class="hidden flex-1 flex flex-col mt-4">
+                    <div class="text-xs text-slate-500 mb-3">
+                        Thống kê số lượng cạnh kết nối hợp lệ giữa <strong>10 cặp môn học</strong> trong Chương trình lớp 4:
+                    </div>
+                    <div id="pairs-chart-container" class="space-y-2.5 flex-1 overflow-y-auto pr-1">
+                        <!-- Render tự động bằng JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- CỘT PHẢI (4 CỘT): NETWORK DENSITY & THỐNG KÊ BỔ SUNG -->
+            <div class="lg:col-span-4 card-dashboard p-5 flex flex-col justify-between">
+                <div>
+                    <div class="pb-4 border-b border-slate-100">
+                        <h2 class="text-base font-bold text-slate-900">Network density & Tiêu chí</h2>
+                        <p class="text-xs text-slate-500">Mật độ mạng lưới & phân bổ 4 quy tắc kết nối</p>
+                    </div>
+
+                    <!-- Donut Chart SVG -->
+                    <div class="my-5 flex flex-col items-center justify-center relative">
+                        <div id="donut-chart-wrapper" class="w-48 h-48 relative flex items-center justify-center">
+                            <!-- SVG Donut render bằng JS -->
+                        </div>
+                    </div>
+
+                    <!-- Chú thích 4 tiêu chí kết nối -->
+                    <div id="criteria-legend" class="grid grid-cols-2 gap-2 text-xs mb-5">
+                        <!-- Render bằng JS -->
+                    </div>
+                </div>
+
+                <!-- Bảng công thức & chỉ số Gephi -->
+                <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2.5 flex items-center gap-1.5">
+                        <i data-lucide="calculator" class="w-3.5 h-3.5 text-indigo-600"></i>
+                        Chỉ số & Công thức mạng lưới
+                    </h3>
+                    <div class="space-y-2 text-xs">
+                        <div class="flex justify-between items-center py-1 border-b border-slate-200/60">
+                            <span class="text-slate-500">Số nút hoạt động (N):</span>
+                            <span id="stat-nodes" class="font-bold text-slate-800">31</span>
+                        </div>
+                        <div class="flex justify-between items-center py-1 border-b border-slate-200/60">
+                            <span class="text-slate-500">Số cạnh hợp lệ (E):</span>
+                            <span id="stat-edges" class="font-bold text-slate-800">18</span>
+                        </div>
+                        <div class="flex justify-between items-center py-1 border-b border-slate-200/60">
+                            <span class="text-slate-500" title="Công thức: 2E / N">Bậc trung bình (Avg Degree):</span>
+                            <span id="stat-avg-degree" class="font-bold text-indigo-600">1.16</span>
+                        </div>
+                        <div class="flex justify-between items-center py-1">
+                            <span class="text-slate-500" title="Công thức đồ thị vô hướng: 2E / [N*(N-1)]">Mật độ mạng (Density):</span>
+                            <span id="stat-density" class="font-bold text-emerald-600">0.039</span>
+                        </div>
+                        <div class="pt-1.5 text-[10px] text-slate-400 font-mono bg-white p-2 rounded-lg border border-slate-100">
+                            Công thức: Density = 2E / [N × (N - 1)]
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PHẦN 4: ĐỀ XUẤT 3 CHỦ ĐỀ TÍCH HỢP LIÊN MÔN LỚP 4 -->
+        <section class="space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">SẢN PHẨM SƯ PHẠM TRỌNG TÂM</span>
+                    <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5">
+                        Đề xuất 3 Chủ đề tích hợp liên môn lớp 4
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-500">
+                        Được xác lập từ các cụm kết nối có độ tập trung cao trên mạng lưới Gephi, đảm bảo nguyên văn YCCĐ Chương trình GDPT 2018.
+                    </p>
+                </div>
+                <button onclick="highlightThemeOnNetwork('ALL')" class="self-start sm:self-auto text-xs font-semibold text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-100 transition">
+                    Hiển thị toàn bộ mạng lưới
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5" id="themes-container">
+                <!-- 3 Thẻ chủ đề render bằng JS -->
+            </div>
+        </section>
+
+        <!-- PHẦN 5: BẢNG TRA CỨU DỮ LIỆU NÚT - CẠNH & QUY TẮC KIỂM CHỨNG -->
+        <section class="card-dashboard p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Bảng dữ liệu Cạnh kết nối đã kiểm chứng (Edges)</h2>
+                    <p class="text-xs text-slate-500">Minh chứng kết nối giữa các cặp YCCĐ thuộc hai môn học khác nhau</p>
+                </div>
+                <div class="relative w-full sm:w-64">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                    <input type="text" id="edge-search" oninput="renderEdgesTable()" placeholder="Tìm mã YCCĐ, môn học, tiêu chí..." class="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+            </div>
+
+            <div class="overflow-x-auto mt-4 max-h-80">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                            <th class="py-2.5 px-3 font-semibold">Nguồn (Source)</th>
+                            <th class="py-2.5 px-3 font-semibold">Đích (Target)</th>
+                            <th class="py-2.5 px-3 font-semibold">Tiêu chí</th>
+                            <th class="py-2.5 px-3 font-semibold">Lý do kết nối & Minh chứng</th>
+                            <th class="py-2.5 px-3 font-semibold">Ý nghĩa sư phạm</th>
+                        </tr>
+                    </thead>
+                    <tbody id="edges-table-body" class="divide-y divide-slate-100">
+                        <!-- Render bằng JS -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-white border-t border-slate-200 mt-10 py-5">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <p><strong>CURRICULUM ANALYTICS / PROJECT 05</strong> — Hệ thống phân tích mạng lưới tích hợp liên môn Chương trình GDPT 2018 lớp 4.</p>
+            <p>Tương thích chuẩn nhập/xuất dữ liệu trực tiếp với phần mềm <strong>Gephi (CSV UTF-8)</strong>.</p>
+        </div>
+    </footer>
+
+    <!-- MODAL NẠP FILE CSV (NODES.CSV & EDGES.CSV) -->
+    <div id="upload-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 class="text-base font-bold text-slate-900">Nạp dữ liệu thực tế (CSV UTF-8)</h3>
+                <button onclick="toggleUploadModal(false)" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="mt-4 space-y-4 text-xs text-slate-600">
+                <p>Tải lên tệp <strong>Nodes.csv</strong> và <strong>Edges.csv</strong> được xuất từ Excel để hệ thống tự động tính toán lại các chỉ số KPI, mật độ mạng lưới và vẽ lại đồ thị.</p>
+                
+                <div class="space-y-1.5">
+                    <label class="block font-semibold text-slate-800">1. Chọn tệp Nodes.csv (Id, Label, Mon_hoc, Ma_YCCD, Nhom_tu_khoa, Noi_dung_YCCD)</label>
+                    <input type="file" id="file-nodes" accept=".csv" class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 border border-slate-200 rounded-xl p-1">
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="block font-semibold text-slate-800">2. Chọn tệp Edges.csv (Source, Target, Type, Weight, Tieu_chi, Ly_do_ket_noi, Y_nghia_su_pham)</label>
+                    <input type="file" id="file-edges" accept=".csv" class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 border border-slate-200 rounded-xl p-1">
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end gap-2">
+                <button onclick="toggleUploadModal(false)" class="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200">Hủy</button>
+                <button onclick="processUploadedCSV()" class="px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm">Phân tích dữ liệu</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. CẤU HÌNH MÀU SẮC & DỮ LIỆU CHUẨN CHƯƠNG TRÌNH GDPT 2018 LỚP 4
+        // =========================================================================
+        const SUBJECT_COLORS = {
+            "Tiếng Việt": "#4F46E5",        // Indigo
+            "Toán": "#10B981",              // Emerald
+            "Khoa học": "#F59E0B",          // Amber
+            "Lịch sử và Địa lí": "#F43F5E", // Rose
+            "Đạo đức": "#8B5CF6"            // Purple
+        };
+
+        const CRITERIA_COLORS = {
+            "Khái niệm": "#3B82F6", // Blue
+            "Vấn đề": "#EF4444",    // Red
+            "Kỹ năng": "#10B981",   // Emerald
+            "Sản phẩm": "#F59E0B"   // Amber
+        };
+
+        // Bộ dữ liệu mẫu chuẩn xác dựa trên 289 YCCĐ lớp 4 (GDPT 2018)
+        const SAMPLE_DATASET ={
+    "totalRecords": 31,
+    "connectedRecordsCount": 31,
+    "categoriesCount": 5,
+    "reviewCount": 0,
+    "nodes": [
+        {
+            "Id": "KH05",
+            "Label": "KH05",
+            "Mon_hoc": "Khoa học",
+            "Ma_YCCD": "KH05",
+            "Mach_noi_dung": "Chất – Nước",
+            "Nhom_tu_khoa": "Sơ đồ; các bước thực hiện; nước",
+            "Tu_khoa_YCCD": "vòng tuần hoàn nước; sơ đồ",
+            "Noi_dung_YCCD": "Vẽ được sơ đồ và ghi chú được “Vòng tuần hoàn của nước trong tự nhiên”."
+        },
+        {
+            "Id": "KH07",
+            "Label": "KH07",
+            "Mon_hoc": "Khoa học",
+            "Ma_YCCD": "KH07",
+            "Mach_noi_dung": "Chất – Nước – Ô nhiễm và bảo vệ môi trường nước",
+            "Nhom_tu_khoa": "Bảo vệ môi trường",
+            "Tu_khoa_YCCD": "ô nhiễm nước; bảo vệ nguồn nước; tiết kiệm nước",
+            "Noi_dung_YCCD": "Nêu được và liên hệ thực tế ở gia đình và địa phương về: nguyên nhân gây ra ô nhiễm nguồn nước; sự cần thiết phải bảo vệ nguồn nước và phải sử dụng tiết kiệm nước."
+        },
+        {
+            "Id": "KH16",
+            "Label": "KH16",
+            "Mon_hoc": "Khoa học",
+            "Ma_YCCD": "KH16",
+            "Mach_noi_dung": "Chất – Không khí",
+            "Nhom_tu_khoa": "Phòng chống thiên tai",
+            "Tu_khoa_YCCD": "gió; bão; phòng tránh thiên tai",
+            "Noi_dung_YCCD": "Nhận xét, so sánh được mức độ mạnh của gió qua quan sát thực tế hoặc tranh ảnh, video clip; nêu và thực hiện được một số việc cần làm để phòng tránh bão."
+        },
+        {
+            "Id": "KH18",
+            "Label": "KH18",
+            "Mon_hoc": "Khoa học",
+            "Ma_YCCD": "KH18",
+            "Mach_noi_dung": "Chất – Không khí – Ô nhiễm và bảo vệ môi trường không khí",
+            "Nhom_tu_khoa": "Bảo vệ môi trường",
+            "Tu_khoa_YCCD": "ô nhiễm không khí; bảo vệ môi trường",
+            "Noi_dung_YCCD": "Giải thích được nguyên nhân gây ra ô nhiễm không khí; sự cần thiết phải bảo vệ bầu không khí trong lành."
+        },
+        {
+            "Id": "KH33",
+            "Label": "KH33",
+            "Mon_hoc": "Khoa học",
+            "Ma_YCCD": "KH33",
+            "Mach_noi_dung": "Năng lượng – Âm thanh – Chống ô nhiễm tiếng ồn",
+            "Nhom_tu_khoa": "Giữ trật tự; bảo vệ của công; không gian chung",
+            "Tu_khoa_YCCD": "giữ trật tự; phòng chống tiếng ồn",
+            "Noi_dung_YCCD": "Thực hiện các quy định giữ trật tự nơi công cộng; biết cách phòng chống ô nhiễm tiếng ồn trong cuộc sống."
+        },
+        {
+            "Id": "KH36",
+            "Label": "KH36",
+            "Mon_hoc": "Khoa học",
+            "Ma_YCCD": "KH36",
+            "Mach_noi_dung": "Năng lượng – Nhiệt",
+            "Nhom_tu_khoa": "Nhiệt độ",
+            "Tu_khoa_YCCD": "nhiệt kế; đo nhiệt độ",
+            "Noi_dung_YCCD": "Sử dụng được nhiệt kế để xác định nhiệt độ cơ thể, nhiệt độ không khí."
+        },
+        {
+            "Id": "KH58",
+            "Label": "KH58",
+            "Mon_hoc": "Khoa học",
+            "Ma_YCCD": "KH58",
+            "Mach_noi_dung": "Con người và sức khoẻ – Dinh dưỡng ở người",
+            "Nhom_tu_khoa": "Số liệu; bữa ăn; dinh dưỡng | Bữa ăn lành mạnh; lí lẽ; nhận định đời sống",
+            "Tu_khoa_YCCD": "tháp dinh dưỡng; bữa ăn lành mạnh",
+            "Noi_dung_YCCD": "Nhận xét được bữa ăn có cân bằng, lành mạnh không dựa vào sơ đồ tháp dinh dưỡng của trẻ em và đối chiếu với thực tế bữa ăn trong ngày ở nhà hoặc ở trường."
+        },
+        {
+            "Id": "LSĐL06",
+            "Label": "LSĐL06",
+            "Mon_hoc": "Lịch sử và Địa lí",
+            "Ma_YCCD": "LSĐL06",
+            "Mach_noi_dung": "Địa phương em – Thiên nhiên và con người địa phương",
+            "Nhom_tu_khoa": "Bảo vệ môi trường | Bảo vệ môi trường",
+            "Tu_khoa_YCCD": "tình yêu địa phương; bảo vệ môi trường",
+            "Noi_dung_YCCD": "Thể hiện được tình cảm với địa phương và sẵn sàng hành động bảo vệ môi trường xung quanh."
+        },
+        {
+            "Id": "LSĐL08",
+            "Label": "LSĐL08",
+            "Mon_hoc": "Lịch sử và Địa lí",
+            "Ma_YCCD": "LSĐL08",
+            "Mach_noi_dung": "Địa phương em – Lịch sử và văn hóa truyền thống địa phương",
+            "Nhom_tu_khoa": "Giới thiệu; tranh ảnh; văn hóa địa phương | Tìm tư liệu; giới thiệu văn hóa địa phương",
+            "Tu_khoa_YCCD": "món ăn; trang phục; lễ hội; giới thiệu",
+            "Noi_dung_YCCD": "Lựa chọn và giới thiệu được ở mức độ đơn giản một món ăn, một loại trang phục hoặc một lễ hội tiêu biểu,... ở địa phương."
+        },
+        {
+            "Id": "LSĐL11",
+            "Label": "LSĐL11",
+            "Mon_hoc": "Lịch sử và Địa lí",
+            "Ma_YCCD": "LSĐL11",
+            "Mach_noi_dung": "Trung du và miền núi Bắc Bộ – Thiên nhiên",
+            "Nhom_tu_khoa": "Hình ảnh; thông tin; lược đồ",
+            "Tu_khoa_YCCD": "đặc điểm thiên nhiên; địa hình; khí hậu; sông ngòi; tranh ảnh",
+            "Noi_dung_YCCD": "Quan sát lược đồ, tranh ảnh, mô tả được một trong những đặc điểm thiên nhiên (ví dụ: địa hình, khí hậu, sông ngòi,...) của vùng trung du và miền núi Bắc Bộ."
+        },
+        {
+            "Id": "LSĐL21",
+            "Label": "LSĐL21",
+            "Mon_hoc": "Lịch sử và Địa lí",
+            "Ma_YCCD": "LSĐL21",
+            "Mach_noi_dung": "Trung du và miền núi Bắc Bộ – Đền Hùng và lễ giỗ Tổ Hùng Vương",
+            "Nhom_tu_khoa": "Kể chuyện; truyền thuyết",
+            "Tu_khoa_YCCD": "truyền thuyết; Hùng Vương",
+            "Noi_dung_YCCD": "Kể lại được một số truyền thuyết có liên quan đến Hùng Vương."
+        },
+        {
+            "Id": "LSĐL39",
+            "Label": "LSĐL39",
+            "Mon_hoc": "Lịch sử và Địa lí",
+            "Ma_YCCD": "LSĐL39",
+            "Mach_noi_dung": "Đồng bằng Bắc Bộ – Thăng Long – Hà Nội",
+            "Nhom_tu_khoa": "Năm; thế kỉ; sự kiện lịch sử",
+            "Tu_khoa_YCCD": "lịch sử Thăng Long; tranh ảnh; câu chuyện lịch sử; Hồ Gươm; Hoàng Diệu",
+            "Noi_dung_YCCD": "Trình bày được một số nét chính về lịch sử Thăng Long – Hà Nội thông qua các tư liệu tranh ảnh, câu chuyện lịch sử về Thăng Long tứ trấn, sự tích Hồ Gươm, Hoàng Diệu chống thực dân Pháp, chuyện Hà Nội đánh Mỹ."
+        },
+        {
+            "Id": "LSĐL49",
+            "Label": "LSĐL49",
+            "Mon_hoc": "Lịch sử và Địa lí",
+            "Ma_YCCD": "LSĐL49",
+            "Mach_noi_dung": "Duyên hải miền Trung – Thiên nhiên",
+            "Nhom_tu_khoa": "Phòng chống thiên tai",
+            "Tu_khoa_YCCD": "phòng chống thiên tai; duyên hải miền Trung",
+            "Noi_dung_YCCD": "Đề xuất được ở mức độ đơn giản một số biện pháp phòng chống thiên tai ở vùng duyên hải miền Trung."
+        },
+        {
+            "Id": "LSĐL50",
+            "Label": "LSĐL50",
+            "Mon_hoc": "Lịch sử và Địa lí",
+            "Ma_YCCD": "LSĐL50",
+            "Mach_noi_dung": "Duyên hải miền Trung – Thiên nhiên",
+            "Nhom_tu_khoa": "Cảm thông; chia sẻ; giúp đỡ",
+            "Tu_khoa_YCCD": "thiên tai; cảm thông; chia sẻ; giúp đỡ",
+            "Noi_dung_YCCD": "Thể hiện được thái độ cảm thông và sẵn sàng có hành động chia sẻ với người dân gặp thiên tai."
+        },
+        {
+            "Id": "LSĐL55",
+            "Label": "LSĐL55",
+            "Mon_hoc": "Lịch sử và Địa lí",
+            "Ma_YCCD": "LSĐL55",
+            "Mach_noi_dung": "Duyên hải miền Trung – Dân cư, hoạt động sản xuất và một số nét văn hóa",
+            "Nhom_tu_khoa": "Trình bày; tranh ảnh; tư liệu",
+            "Tu_khoa_YCCD": "văn hóa; tư liệu; tranh ảnh; câu chuyện",
+            "Noi_dung_YCCD": "Trình bày được một số điểm nổi bật về văn hóa của vùng duyên hải miền Trung, có sử dụng tư liệu (tranh ảnh, câu chuyện,...)."
+        },
+        {
+            "Id": "LSĐL65",
+            "Label": "LSĐL65",
+            "Mon_hoc": "Lịch sử và Địa lí",
+            "Ma_YCCD": "LSĐL65",
+            "Mach_noi_dung": "Tây Nguyên – Thiên nhiên",
+            "Nhom_tu_khoa": "Nhiệt độ",
+            "Tu_khoa_YCCD": "khí hậu; lượng mưa; nhiệt độ; số liệu",
+            "Noi_dung_YCCD": "Nêu được nét điển hình của khí hậu thông qua đọc số liệu về lượng mưa, nhiệt độ của một địa điểm ở vùng Tây Nguyên."
+        },
+        {
+            "Id": "LSĐL69",
+            "Label": "LSĐL69",
+            "Mon_hoc": "Lịch sử và Địa lí",
+            "Ma_YCCD": "LSĐL69",
+            "Mach_noi_dung": "Tây Nguyên – Dân cư, hoạt động sản xuất và một số nét văn hóa",
+            "Nhom_tu_khoa": "Số liệu thống kê",
+            "Tu_khoa_YCCD": "phân bố dân cư; lược đồ; bảng số liệu; so sánh",
+            "Noi_dung_YCCD": "Sử dụng lược đồ phân bố dân cư hoặc bảng số liệu, so sánh được sự phân bố dân cư ở vùng Tây Nguyên với các vùng khác."
+        },
+        {
+            "Id": "TV23",
+            "Label": "TV23",
+            "Mon_hoc": "Tiếng Việt",
+            "Ma_YCCD": "TV23",
+            "Mach_noi_dung": "Đọc – Văn bản thông tin – Liên hệ, so sánh, kết nối",
+            "Nhom_tu_khoa": "Hình ảnh; thông tin; lược đồ",
+            "Tu_khoa_YCCD": "hình ảnh; số liệu; thông tin",
+            "Noi_dung_YCCD": "Nhận biết được thông tin qua hình ảnh, số liệu trong văn bản (văn bản in hoặc văn bản điện tử)."
+        },
+        {
+            "Id": "TV26",
+            "Label": "TV26",
+            "Mon_hoc": "Tiếng Việt",
+            "Ma_YCCD": "TV26",
+            "Mach_noi_dung": "Viết – Quy trình viết",
+            "Nhom_tu_khoa": "Tìm tư liệu; giới thiệu văn hóa địa phương",
+            "Tu_khoa_YCCD": "quy trình viết; tìm tư liệu; chỉnh sửa",
+            "Noi_dung_YCCD": "Biết viết theo các bước: xác định nội dung viết (viết về cái gì); quan sát và tìm tư liệu để viết; hình thành ý chính cho đoạn, bài viết; viết đoạn, bài; chỉnh sửa (bố cục, dùng từ, đặt câu, chính tả)."
+        },
+        {
+            "Id": "TV29",
+            "Label": "TV29",
+            "Mon_hoc": "Tiếng Việt",
+            "Ma_YCCD": "TV29",
+            "Mach_noi_dung": "Viết – Thực hành viết",
+            "Nhom_tu_khoa": "Kể chuyện; truyền thuyết",
+            "Tu_khoa_YCCD": "kể chuyện; tưởng tượng",
+            "Noi_dung_YCCD": "Viết được bài văn kể lại câu chuyện đã đọc, đã nghe hoặc viết đoạn văn tưởng tượng dựa vào câu chuyện đã đọc, đã nghe."
+        },
+        {
+            "Id": "TV33",
+            "Label": "TV33",
+            "Mon_hoc": "Tiếng Việt",
+            "Ma_YCCD": "TV33",
+            "Mach_noi_dung": "Viết – Thực hành viết",
+            "Nhom_tu_khoa": "Sơ đồ; các bước thực hiện; nước",
+            "Tu_khoa_YCCD": "văn bản hướng dẫn; các bước",
+            "Noi_dung_YCCD": "Viết được văn bản ngắn hướng dẫn các bước thực hiện một công việc hoặc làm, sử dụng một sản phẩm gồm 2–3 bước."
+        },
+        {
+            "Id": "TV34",
+            "Label": "TV34",
+            "Mon_hoc": "Tiếng Việt",
+            "Ma_YCCD": "TV34",
+            "Mach_noi_dung": "Viết – Thực hành viết",
+            "Nhom_tu_khoa": "Thư cho bạn; quan hệ bạn bè",
+            "Tu_khoa_YCCD": "báo cáo; đơn; thư",
+            "Noi_dung_YCCD": "Viết được báo cáo thảo luận nhóm, đơn theo mẫu, thư cho người thân, bạn bè."
+        },
+        {
+            "Id": "TV36",
+            "Label": "TV36",
+            "Mon_hoc": "Tiếng Việt",
+            "Ma_YCCD": "TV36",
+            "Mach_noi_dung": "Nói và nghe – Nói",
+            "Nhom_tu_khoa": "Giới thiệu; tranh ảnh; văn hóa địa phương | Trình bày; tranh ảnh; tư liệu",
+            "Tu_khoa_YCCD": "trình bày; tranh ảnh; sơ đồ",
+            "Noi_dung_YCCD": "Nói được về một đề tài có sử dụng các phương tiện hỗ trợ (ví dụ: tranh ảnh, sơ đồ,...)."
+        },
+        {
+            "Id": "TV38",
+            "Label": "TV38",
+            "Mon_hoc": "Tiếng Việt",
+            "Ma_YCCD": "TV38",
+            "Mach_noi_dung": "Nói và nghe – Nói",
+            "Nhom_tu_khoa": "Bữa ăn lành mạnh; lí lẽ; nhận định đời sống",
+            "Tu_khoa_YCCD": "lí lẽ; ý kiến; vấn đề đời sống",
+            "Noi_dung_YCCD": "Trình bày được lí lẽ để củng cố cho một ý kiến hoặc nhận định về một vấn đề gần gũi với đời sống."
+        },
+        {
+            "Id": "T54",
+            "Label": "T54",
+            "Mon_hoc": "Toán",
+            "Ma_YCCD": "T54",
+            "Mach_noi_dung": "Hoạt động thực hành và trải nghiệm – Ứng dụng toán học vào thực tiễn và chủ đề liên môn",
+            "Nhom_tu_khoa": "Năm; thế kỉ; sự kiện lịch sử",
+            "Tu_khoa_YCCD": "tính toán; đo lường; ước lượng; chu vi; diện tích; góc; khối lượng; dung tích; năm; thế kỉ; lịch sử",
+            "Noi_dung_YCCD": "Thực hành các hoạt động liên quan đến tính toán, đo lường và ước lượng như: tính toán và ước lượng chu vi, diện tích, góc của một số hình phẳng trong thực tế liên quan đến các hình phẳng đã học; tính toán và ước lượng về khối lượng, dung tích,...; xác định năm, thế kỉ đánh dấu sự ra đời (diễn ra) của một số phát minh khoa học, sự kiện văn hoá – xã hội, lịch sử,..."
+        },
+        {
+            "Id": "T55",
+            "Label": "T55",
+            "Mon_hoc": "Toán",
+            "Ma_YCCD": "T55",
+            "Mach_noi_dung": "Hoạt động thực hành và trải nghiệm – Ứng dụng toán học vào thực tiễn và chủ đề liên môn",
+            "Nhom_tu_khoa": "Số liệu thống kê | Số liệu; bữa ăn; dinh dưỡng",
+            "Tu_khoa_YCCD": "thu thập dữ liệu; phân tích; thống kê; biến đổi khí hậu; phát triển bền vững; tài chính; biển đảo; STEM",
+            "Noi_dung_YCCD": "Thực hành thu thập, phân tích, biểu diễn các số liệu thống kê (thông qua một số tình huống đơn giản gắn với những vấn đề phát triển kinh tế, xã hội hoặc có tính toàn cầu như biến đổi khí hậu, phát triển bền vững, giáo dục tài chính, chủ quyền biển đảo, biên giới, giáo dục STEM,...)."
+        },
+        {
+            "Id": "T56",
+            "Label": "T56",
+            "Mon_hoc": "Toán",
+            "Ma_YCCD": "T56",
+            "Mach_noi_dung": "Hoạt động thực hành và trải nghiệm – Ứng dụng toán học vào thực tiễn và chủ đề liên môn",
+            "Nhom_tu_khoa": "Tiền; mua bán; chi tiêu",
+            "Tu_khoa_YCCD": "mua bán; trao đổi tiền tệ",
+            "Noi_dung_YCCD": "Thực hành mua bán, trao đổi tiền tệ."
+        },
+        {
+            "Id": "DD07",
+            "Label": "DD07",
+            "Mon_hoc": "Đạo đức",
+            "Ma_YCCD": "DD07",
+            "Mach_noi_dung": "Cảm thông, giúp đỡ người gặp khó khăn",
+            "Nhom_tu_khoa": "Cảm thông; chia sẻ; giúp đỡ",
+            "Tu_khoa_YCCD": "cảm thông; giúp đỡ; lời nói; việc làm",
+            "Noi_dung_YCCD": "Cảm thông, giúp đỡ người gặp khó khăn bằng những lời nói, việc làm cụ thể phù hợp với lứa tuổi."
+        },
+        {
+            "Id": "DD19",
+            "Label": "DD19",
+            "Mon_hoc": "Đạo đức",
+            "Ma_YCCD": "DD19",
+            "Mach_noi_dung": "Bảo vệ của công",
+            "Nhom_tu_khoa": "Giữ trật tự; bảo vệ của công; không gian chung",
+            "Tu_khoa_YCCD": "bảo vệ của công; việc làm; trách nhiệm",
+            "Noi_dung_YCCD": "Có những việc làm cụ thể để bảo vệ của công."
+        },
+        {
+            "Id": "DD22",
+            "Label": "DD22",
+            "Mon_hoc": "Đạo đức",
+            "Ma_YCCD": "DD22",
+            "Mach_noi_dung": "Thiết lập và duy trì quan hệ bạn bè",
+            "Nhom_tu_khoa": "Thư cho bạn; quan hệ bạn bè",
+            "Tu_khoa_YCCD": "thiết lập quan hệ; duy trì quan hệ; giao tiếp",
+            "Noi_dung_YCCD": "Nhận biết được cách đơn giản để thiết lập, duy trì quan hệ bạn bè."
+        },
+        {
+            "Id": "DD26",
+            "Label": "DD26",
+            "Mon_hoc": "Đạo đức",
+            "Ma_YCCD": "DD26",
+            "Mach_noi_dung": "Quý trọng đồng tiền",
+            "Nhom_tu_khoa": "Tiền; mua bán; chi tiêu",
+            "Tu_khoa_YCCD": "tiết kiệm tiền; bảo quản tiền; mua sắm; chi tiêu",
+            "Noi_dung_YCCD": "Biết bảo quản và tiết kiệm tiền; mua sắm quần áo, đồ dùng, đồ chơi, quà bánh,… đúng mức, phù hợp với hoàn cảnh gia đình."
+        }
+    ],
+    "edges": [
+        {
+            "Source": "KH07",
+            "Target": "LSĐL06",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Vấn đề",
+            "Tu_khoa": "Bảo vệ môi trường",
+            "Ly_do_ket_noi": "Khoa học giúp học sinh nhận diện ô nhiễm nguồn nước và ý thức tiết kiệm nước; Lịch sử và Địa lí mở rộng trách nhiệm bảo vệ môi trường tại địa phương.",
+            "Minh_chung_ket_noi": "Cả hai YCCĐ đều hướng đến nhận thức và hành động bảo vệ môi trường sống.",
+            "Y_nghia_su_pham": "Cả hai YCCĐ đều hướng đến nhận thức và hành động bảo vệ môi trường sống.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T1"
+        },
+        {
+            "Source": "KH18",
+            "Target": "LSĐL06",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Vấn đề",
+            "Tu_khoa": "Bảo vệ môi trường",
+            "Ly_do_ket_noi": "Khoa học cung cấp kiến thức về nguyên nhân ô nhiễm không khí; Lịch sử và Địa lí định hướng hành động bảo vệ môi trường tại địa phương.",
+            "Minh_chung_ket_noi": "Cả hai YCCĐ cùng đề cập đến vấn đề môi trường và trách nhiệm bảo vệ môi trường sống.",
+            "Y_nghia_su_pham": "Cả hai YCCĐ cùng đề cập đến vấn đề môi trường và trách nhiệm bảo vệ môi trường sống.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T1"
+        },
+        {
+            "Source": "KH16",
+            "Target": "LSĐL49",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Vấn đề; kỹ năng",
+            "Tu_khoa": "Phòng chống thiên tai",
+            "Ly_do_ket_noi": "Khoa học giúp học sinh nhận biết mức độ mạnh của gió và cách phòng tránh bão; Lịch sử và Địa lí giúp học sinh vận dụng hiểu biết về thiên tai ở một vùng cụ thể để đề xuất biện pháp phòng chống.",
+            "Minh_chung_ket_noi": "Hai YCCĐ cùng hướng đến nhận biết nguy cơ thiên tai và thực hiện các biện pháp phòng tránh.",
+            "Y_nghia_su_pham": "Hai YCCĐ cùng hướng đến nhận biết nguy cơ thiên tai và thực hiện các biện pháp phòng tránh.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T1"
+        },
+        {
+            "Source": "KH36",
+            "Target": "LSĐL65",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Khái niệm; kỹ năng",
+            "Tu_khoa": "Nhiệt độ",
+            "Ly_do_ket_noi": "Khoa học hình thành kỹ năng xác định nhiệt độ bằng nhiệt kế; Lịch sử và Địa lí vận dụng thông tin về nhiệt độ để tìm hiểu đặc điểm khí hậu.",
+            "Minh_chung_ket_noi": "Hai YCCĐ cùng khai thác đại lượng nhiệt độ thông qua hoạt động đo lường và đọc số liệu.",
+            "Y_nghia_su_pham": "Hai YCCĐ cùng khai thác đại lượng nhiệt độ thông qua hoạt động đo lường và đọc số liệu.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T1"
+        },
+        {
+            "Source": "T55",
+            "Target": "LSĐL69",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Kỹ năng",
+            "Tu_khoa": "Số liệu thống kê",
+            "Ly_do_ket_noi": "Toán hình thành kỹ năng thu thập, phân tích và biểu diễn số liệu; Lịch sử và Địa lí vận dụng bảng số liệu để so sánh sự phân bố dân cư.",
+            "Minh_chung_ket_noi": "YCCĐ Toán yêu cầu phân tích số liệu thống kê; YCCĐ Lịch sử và Địa lí yêu cầu sử dụng bảng số liệu để so sánh.",
+            "Y_nghia_su_pham": "YCCĐ Toán yêu cầu phân tích số liệu thống kê; YCCĐ Lịch sử và Địa lí yêu cầu sử dụng bảng số liệu để so sánh.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T3"
+        },
+        {
+            "Source": "T56",
+            "Target": "DD26",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Vấn đề",
+            "Tu_khoa": "Tiền; mua bán; chi tiêu",
+            "Ly_do_ket_noi": "Toán cung cấp hoạt động thực hành mua bán, trao đổi tiền tệ; Đạo đức giáo dục cách bảo quản, tiết kiệm và chi tiêu phù hợp.",
+            "Minh_chung_ket_noi": "Hai YCCĐ cùng hướng đến giáo dục tài chính thông qua hoạt động mua bán và sử dụng tiền hợp lí.",
+            "Y_nghia_su_pham": "Hai YCCĐ cùng hướng đến giáo dục tài chính thông qua hoạt động mua bán và sử dụng tiền hợp lí.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T3"
+        },
+        {
+            "Source": "TV29",
+            "Target": "LSĐL21",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Kỹ năng; sản phẩm",
+            "Tu_khoa": "Kể chuyện; truyền thuyết",
+            "Ly_do_ket_noi": "Lịch sử và Địa lí cung cấp nội dung truyền thuyết về Hùng Vương; Tiếng Việt rèn luyện khả năng viết bài văn kể lại câu chuyện.",
+            "Minh_chung_ket_noi": "Học sinh có thể sử dụng câu chuyện lịch sử, truyền thuyết làm chất liệu để thực hiện yêu cầu viết của môn Tiếng Việt.",
+            "Y_nghia_su_pham": "Học sinh có thể sử dụng câu chuyện lịch sử, truyền thuyết làm chất liệu để thực hiện yêu cầu viết của môn Tiếng Việt.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T2"
+        },
+        {
+            "Source": "TV36",
+            "Target": "LSĐL08",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Kỹ năng; sản phẩm",
+            "Tu_khoa": "Giới thiệu; tranh ảnh; văn hóa địa phương",
+            "Ly_do_ket_noi": "Tiếng Việt rèn kỹ năng trình bày bằng lời nói và sử dụng phương tiện hỗ trợ; Lịch sử và Địa lí cung cấp nội dung về văn hóa địa phương để học sinh giới thiệu.",
+            "Minh_chung_ket_noi": "Học sinh có thể sử dụng tranh ảnh để xây dựng bài giới thiệu về món ăn, trang phục hoặc lễ hội địa phương.",
+            "Y_nghia_su_pham": "Học sinh có thể sử dụng tranh ảnh để xây dựng bài giới thiệu về món ăn, trang phục hoặc lễ hội địa phương.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T2"
+        },
+        {
+            "Source": "TV26",
+            "Target": "LSĐL08",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Kỹ năng; sản phẩm",
+            "Tu_khoa": "Tìm tư liệu; giới thiệu văn hóa địa phương",
+            "Ly_do_ket_noi": "Tiếng Việt trang bị quy trình 5 bước từ tìm tư liệu đến lập dàn ý và chỉnh sửa bài viết; Lịch sử và Địa lí cung cấp đối tượng văn hóa địa phương (món ăn, trang phục, lễ hội) để học sinh thực hành tìm tư liệu và viết hoàn chỉnh bài giới thiệu văn hóa địa phương.",
+            "Minh_chung_ket_noi": "Học sinh có thể tìm hiểu một lễ hội địa phương, thu thập tư liệu và viết bài giới thiệu theo quy trình của môn Tiếng Việt.",
+            "Y_nghia_su_pham": "Học sinh có thể tìm hiểu một lễ hội địa phương, thu thập tư liệu và viết bài giới thiệu theo quy trình của môn Tiếng Việt.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T2"
+        },
+        {
+            "Source": "TV36",
+            "Target": "LSĐL55",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Kỹ năng; sản phẩm",
+            "Tu_khoa": "Trình bày; tranh ảnh; tư liệu",
+            "Ly_do_ket_noi": "Kế thừa kỹ năng thuyết trình có phương tiện hỗ trợ của Tiếng Việt, học sinh vận dụng để khai thác và trình bày tư liệu lịch sử – văn hóa đặc trưng ở quy mô vùng Duyên hải miền Trung, mở rộng phạm vi tư liệu so với giới thiệu văn hóa địa phương.",
+            "Minh_chung_ket_noi": "Hai YCCĐ cùng yêu cầu học sinh trình bày thông tin về một đề tài có sử dụng phương tiện hỗ trợ và tư liệu.",
+            "Y_nghia_su_pham": "Hai YCCĐ cùng yêu cầu học sinh trình bày thông tin về một đề tài có sử dụng phương tiện hỗ trợ và tư liệu.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T2"
+        },
+        {
+            "Source": "TV34",
+            "Target": "DD22",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Kỹ năng; sản phẩm",
+            "Tu_khoa": "Thư cho bạn; quan hệ bạn bè",
+            "Ly_do_ket_noi": "Tiếng Việt rèn luyện kỹ năng viết thư cho bạn bè; Đạo đức hình thành nhận thức về cách thiết lập và duy trì quan hệ bạn bè.",
+            "Minh_chung_ket_noi": "Học sinh có thể vận dụng kỹ năng viết thư để gửi lời hỏi thăm, chia sẻ và duy trì tình bạn.",
+            "Y_nghia_su_pham": "Học sinh có thể vận dụng kỹ năng viết thư để gửi lời hỏi thăm, chia sẻ và duy trì tình bạn.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T2"
+        },
+        {
+            "Source": "T54",
+            "Target": "LSĐL39",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Khái niệm; kỹ năng",
+            "Tu_khoa": "Năm; thế kỉ; sự kiện lịch sử",
+            "Ly_do_ket_noi": "Toán giúp học sinh xác định năm, thế kỉ gắn với sự kiện lịch sử; Lịch sử và Địa lí cung cấp các sự kiện lịch sử cụ thể để vận dụng kiến thức toán học.",
+            "Minh_chung_ket_noi": "YCCĐ Toán yêu cầu xác định năm, thế kỉ của sự kiện lịch sử; YCCĐ Lịch sử và Địa lí cung cấp nội dung về lịch sử Thăng Long – Hà Nội.",
+            "Y_nghia_su_pham": "YCCĐ Toán yêu cầu xác định năm, thế kỉ của sự kiện lịch sử; YCCĐ Lịch sử và Địa lí cung cấp nội dung về lịch sử Thăng Long – Hà Nội.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T2"
+        },
+        {
+            "Source": "T55",
+            "Target": "KH58",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Kỹ năng; sản phẩm",
+            "Tu_khoa": "Số liệu; bữa ăn; dinh dưỡng",
+            "Ly_do_ket_noi": "Toán rèn luyện kỹ năng thu thập và phân tích số liệu; Khoa học cung cấp kiến thức dinh dưỡng để học sinh khảo sát, thống kê và đánh giá thực trạng bữa ăn.",
+            "Minh_chung_ket_noi": "Học sinh có thể khảo sát bữa ăn trong lớp, thống kê các nhóm thực phẩm và sử dụng kiến thức dinh dưỡng để nhận xét mức độ cân bằng của bữa ăn.",
+            "Y_nghia_su_pham": "Học sinh có thể khảo sát bữa ăn trong lớp, thống kê các nhóm thực phẩm và sử dụng kiến thức dinh dưỡng để nhận xét mức độ cân bằng của bữa ăn.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T3"
+        },
+        {
+            "Source": "TV23",
+            "Target": "LSĐL11",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Kỹ năng",
+            "Tu_khoa": "Hình ảnh; thông tin; lược đồ",
+            "Ly_do_ket_noi": "Tiếng Việt hình thành kỹ năng đọc hiểu thông tin qua kênh hình và số liệu; Lịch sử và Địa lí vận dụng trực tiếp kỹ năng đọc kênh hình này để khai thác lược đồ, tranh ảnh và mô tả đặc điểm thiên nhiên vùng Trung du và miền núi Bắc Bộ.",
+            "Minh_chung_ket_noi": "Cả hai YCCĐ đều yêu cầu học sinh khai thác thông tin từ phương tiện trực quan, đặc biệt là hình ảnh và tư liệu.",
+            "Y_nghia_su_pham": "Cả hai YCCĐ đều yêu cầu học sinh khai thác thông tin từ phương tiện trực quan, đặc biệt là hình ảnh và tư liệu.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T2"
+        },
+        {
+            "Source": "KH33",
+            "Target": "DD19",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Vấn đề; kỹ năng",
+            "Tu_khoa": "Giữ trật tự; bảo vệ của công; không gian chung",
+            "Ly_do_ket_noi": "Khoa học giúp học sinh biết cách phòng chống ô nhiễm tiếng ồn và giữ trật tự nơi công cộng; Đạo đức định hướng những việc làm cụ thể để bảo vệ của công và giữ gìn môi trường sinh hoạt chung.",
+            "Minh_chung_ket_noi": "Học sinh thực hiện giữ trật tự, hạn chế tiếng ồn ở thư viện, trường học, khu dân cư gắn với hành vi bảo vệ tài sản và không gian chung.",
+            "Y_nghia_su_pham": "Học sinh thực hiện giữ trật tự, hạn chế tiếng ồn ở thư viện, trường học, khu dân cư gắn với hành vi bảo vệ tài sản và không gian chung.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T1"
+        },
+        {
+            "Source": "KH05",
+            "Target": "TV33",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Kỹ năng; sản phẩm",
+            "Tu_khoa": "Sơ đồ; các bước thực hiện; nước",
+            "Ly_do_ket_noi": "Khoa học cung cấp sơ đồ và ghi chú vòng tuần hoàn của nước trong tự nhiên; Tiếng Việt rèn luyện kỹ năng viết văn bản ngắn hướng dẫn các bước thực hiện gồm 2–3 bước (ví dụ: các bước làm mô hình/sơ đồ vòng tuần hoàn nước hoặc các bước sử dụng nước tiết kiệm).",
+            "Minh_chung_ket_noi": "Học sinh tạo sơ đồ vòng tuần hoàn nước và viết bản hướng dẫn 2–3 bước cách thực hiện hoặc sử dụng sản phẩm học tập.",
+            "Y_nghia_su_pham": "Học sinh tạo sơ đồ vòng tuần hoàn nước và viết bản hướng dẫn 2–3 bước cách thực hiện hoặc sử dụng sản phẩm học tập.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T1"
+        },
+        {
+            "Source": "LSĐL50",
+            "Target": "DD07",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Vấn đề; kỹ năng",
+            "Tu_khoa": "Cảm thông; chia sẻ; giúp đỡ",
+            "Ly_do_ket_noi": "Lịch sử và Địa lí khơi gợi thái độ cảm thông và sẵn sàng chia sẻ với người dân gặp thiên tai (như vùng duyên hải miền Trung); Đạo đức cụ thể hóa thành lời nói và việc làm cảm thông, giúp đỡ người gặp khó khăn phù hợp với lứa tuổi học sinh lớp 4.",
+            "Minh_chung_ket_noi": "Học sinh chuyển hóa sự đồng cảm trước người gặp thiên tai thành lời động viên, quyên góp đồ dùng học tập hoặc việc làm hỗ trợ phù hợp lứa tuổi.",
+            "Y_nghia_su_pham": "Học sinh chuyển hóa sự đồng cảm trước người gặp thiên tai thành lời động viên, quyên góp đồ dùng học tập hoặc việc làm hỗ trợ phù hợp lứa tuổi.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T1"
+        },
+        {
+            "Source": "KH58",
+            "Target": "TV38",
+            "Type": "Undirected",
+            "Weight": 1,
+            "Tieu_chi": "Kỹ năng; sản phẩm",
+            "Tu_khoa": "Bữa ăn lành mạnh; lí lẽ; nhận định đời sống",
+            "Ly_do_ket_noi": "Khoa học cung cấp căn cứ từ sơ đồ tháp dinh dưỡng để nhận xét bữa ăn cân bằng, lành mạnh; Tiếng Việt giúp học sinh trình bày lí lẽ rõ ràng nhằm củng cố nhận định về thói quen ăn uống lành mạnh trong đời sống.",
+            "Minh_chung_ket_noi": "Học sinh dựa vào đối chiếu bữa ăn với tháp dinh dưỡng để đưa ra nhận định và lí lẽ thuyết phục về chế độ ăn uống lành mạnh.",
+            "Y_nghia_su_pham": "Học sinh dựa vào đối chiếu bữa ăn với tháp dinh dưỡng để đưa ra nhận định và lí lẽ thuyết phục về chế độ ăn uống lành mạnh.",
+            "Ket_luan": "Giữ lại",
+            "Theme": "T3"
+        }
+    ],
+    "themes": [
+        {
+            "id": "T1",
+            "badge": "CHỦ ĐỀ 01 • KHOA HỌC – LỊCH SỬ & ĐỊA LÍ – ĐẠO ĐỨC – TIẾNG VIỆT (7 CẠNH)",
+            "title": "Thiên nhiên, Môi trường sống & Cộng đồng an toàn",
+            "problem": "Ô nhiễm nguồn nước, không khí, thiên tai bão lũ ở miền Trung và ý thức giữ gìn vệ sinh, sẻ chia trong cộng đồng.",
+            "subjects": [
+                "Khoa học",
+                "Lịch sử và Địa lí",
+                "Đạo đức",
+                "Tiếng Việt"
+            ],
+            "yccdList": [
+                {
+                    "sub": "Khoa học",
+                    "code": "KH05, KH07, KH16, KH18, KH33, KH36",
+                    "text": "Vẽ sơ đồ vòng tuần hoàn nước; nhận diện ô nhiễm nước, không khí; đo nhiệt độ; phòng tránh bão và giữ vệ sinh nơi công cộng."
+                },
+                {
+                    "sub": "Lịch sử và Địa lí",
+                    "code": "LSĐL06, LSĐL49, LSĐL50, LSĐL65",
+                    "text": "Bảo vệ môi trường địa phương; đề xuất biện pháp phòng chống thiên tai miền Trung; đọc số liệu nhiệt độ và sẻ chia với đồng bào vùng lũ."
+                },
+                {
+                    "sub": "Đạo đức",
+                    "code": "DD07, DD19",
+                    "text": "Cảm thông, giúp đỡ người gặp khó khăn bằng việc làm cụ thể và giữ gìn vệ sinh, bảo vệ của công nơi công cộng."
+                },
+                {
+                    "sub": "Tiếng Việt",
+                    "code": "TV33",
+                    "text": "Viết văn bản hướng dẫn các bước thực hiện kèm sơ đồ minh họa (sơ đồ vòng tuần hoàn nước / quy trình phòng tránh bão)."
+                }
+            ],
+            "product": "Cẩm nang & Sơ đồ 'Sống xanh – An toàn trước thiên tai' kèm kế hoạch hành động bảo vệ môi trường và quyên góp sẻ chia.",
+            "rationale": "Kết nối trực tiếp 7 cạnh liên môn xoay quanh bảo vệ môi trường (KH07, KH18–LSĐL06), phòng chống & sẻ chia thiên tai (KH16–LSĐL49, LSĐL50–DD07), đo nhiệt độ (KH36–LSĐL65) và sơ đồ hóa nước (KH05–TV33).",
+            "pedagogy": "Giúp học sinh hiểu mối liên hệ chặt chẽ giữa hiện tượng tự nhiên, biến đổi khí hậu với trách nhiệm bảo vệ môi trường và lòng nhân ái."
+        },
+        {
+            "id": "T2",
+            "badge": "CHỦ ĐỀ 02 • TIẾNG VIỆT – LỊCH SỬ & ĐỊA LÍ – TOÁN – ĐẠO ĐỨC (7 CẠNH)",
+            "title": "Văn hóa, Lịch sử quê hương & Giao tiếp gắn kết",
+            "problem": "Học sinh cần khai thác tư liệu, lược đồ, trục thời gian để giới thiệu nét đẹp truyền thuyết, văn hóa địa phương và giữ gìn tình bạn.",
+            "subjects": [
+                "Tiếng Việt",
+                "Lịch sử và Địa lí",
+                "Toán",
+                "Đạo đức"
+            ],
+            "yccdList": [
+                {
+                    "sub": "Lịch sử và Địa lí",
+                    "code": "LSĐL08, LSĐL11, LSĐL21, LSĐL39, LSĐL55",
+                    "text": "Giới thiệu món ăn, trang phục, lễ hội địa phương; kể truyền thuyết Hùng Vương; xác định năm, thế kỉ; khai thác lược đồ, tranh ảnh miền Trung."
+                },
+                {
+                    "sub": "Tiếng Việt",
+                    "code": "TV23, TV26, TV29, TV34, TV36",
+                    "text": "Đọc hiểu văn bản kèm lược đồ; viết theo quy trình có tìm tư liệu; viết kể chuyện truyền thuyết; viết thư cho bạn và thuyết trình có tranh ảnh."
+                },
+                {
+                    "sub": "Toán",
+                    "code": "T54",
+                    "text": "Chuyển đổi và tính toán đơn vị thời gian (năm, thế kỉ) gắn với các mốc sự kiện lịch sử."
+                },
+                {
+                    "sub": "Đạo đức",
+                    "code": "DD22",
+                    "text": "Duy trì và giữ gìn quan hệ bạn bè tốt đẹp qua lời nói, thư từ và hành động quan tâm."
+                }
+            ],
+            "product": "Tập san & Triển lãm 'Hành trình văn hóa – lịch sử Việt Nam' (bài viết giới thiệu lễ hội, truyện kể sáng tạo, trục thời gian và thư gửi bạn).",
+            "rationale": "Tổng hợp 7 cạnh kết nối giữa Tiếng Việt và Lịch sử & Địa lí (TV29–LSĐL21, TV36–LSĐL08, TV26–LSĐL08, TV36–LSĐL55, TV23–LSĐL11), Toán–Lịch sử (T54–LSĐL39) và Tiếng Việt–Đạo đức (TV34–DD22).",
+            "pedagogy": "Phát triển năng lực đọc hiểu đa phương thức, quy trình viết – thuyết trình sử dụng tư liệu trực quan và bồi đắp tình yêu văn hóa dân tộc."
+        },
+        {
+            "id": "T3",
+            "badge": "CHỦ ĐỀ 03 • TOÁN – KHOA HỌC – ĐẠO ĐỨC – TIẾNG VIỆT – LỊCH SỬ & ĐỊA LÍ (4 CẠNH)",
+            "title": "Số liệu thực tiễn, Dinh dưỡng lành mạnh & Chi tiêu hợp lí",
+            "problem": "Rèn luyện tư duy định lượng qua số liệu thống kê dân cư, khẩu phần dinh dưỡng cân bằng và thói quen mua sắm, tiết kiệm tiền.",
+            "subjects": [
+                "Toán",
+                "Khoa học",
+                "Đạo đức",
+                "Tiếng Việt",
+                "Lịch sử và Địa lí"
+            ],
+            "yccdList": [
+                {
+                    "sub": "Toán",
+                    "code": "T55, T56",
+                    "text": "Thu thập, phân tích, biểu diễn số liệu thống kê thực tiễn và thực hành mua bán, trao đổi tiền tệ."
+                },
+                {
+                    "sub": "Khoa học",
+                    "code": "KH58",
+                    "text": "Trình bày vai trò các nhóm chất dinh dưỡng và thực hành lựa chọn bữa ăn cân bằng, lành mạnh."
+                },
+                {
+                    "sub": "Đạo đức",
+                    "code": "DD26",
+                    "text": "Bảo quản, tiết kiệm tiền và mua sắm đồ dùng, quà bánh đúng mức, phù hợp hoàn cảnh."
+                },
+                {
+                    "sub": "Tiếng Việt & LSĐL",
+                    "code": "TV38, LSĐL69",
+                    "text": "Thảo luận, nêu lí lẽ về bữa ăn lành mạnh (TV38) và đọc bảng số liệu so sánh phân bố dân cư Tây Nguyên (LSĐL69)."
+                }
+            ],
+            "product": "Dự án 'Nhà tiêu dùng & Dinh dưỡng thông thái' (biểu đồ thống kê thực đơn tuần, kế hoạch chi tiêu tiết kiệm và tọa đàm tranh biện).",
+            "rationale": "Kết nối 4 cạnh trọng tâm về dữ liệu và đời sống: thống kê số liệu (T55–LSĐL69, T55–KH58), giáo dục tài chính (T56–DD26) và lập luận sức khỏe (KH58–TV38).",
+            "pedagogy": "Đưa toán thống kê và tiền tệ vào giải quyết bài toán dinh dưỡng, chi tiêu hằng ngày, giúp học sinh ra quyết định dựa trên số liệu."
+        }
+    ]
+};
+
+        // Trạng thái ứng dụng hiện tại
+        let appState = {
+            data: JSON.parse(JSON.stringify(SAMPLE_DATASET)),
+            activeCriterion: "ALL",
+            activeSubjects: new Set(["Tiếng Việt", "Toán", "Khoa học", "Lịch sử và Địa lí", "Đạo đức"]),
+            activeTheme: "ALL",
+            simulation: null,
+            svg: null,
+            zoom: null
+        };
+
+        // =========================================================================
+        // 2. HÀM TIỆN ÍCH & THÔNG BÁO TOAST
+        // =========================================================================
+        function showToast(message, type = "success") {
+            const container = document.getElementById("toast-container");
+            const toast = document.createElement("div");
+            const colors = type === "error" 
+                ? "bg-rose-600 text-white" 
+                : "bg-slate-900 text-white";
+            toast.className = `${colors} px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 pointer-events-auto transform transition-all duration-300 translate-y-2 opacity-0`;
+            toast.innerHTML = `<i data-lucide="${type === 'error' ? 'alert-circle' : 'check-circle-2'}" class="w-4 h-4 shrink-0"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove("translate-y-2", "opacity-0");
+            });
+
+            setTimeout(() => {
+                toast.classList.add("translate-y-2", "opacity-0");
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        
+        function getEdgeCriteriaList(edge) {
+            const raw = (edge.Tieu_chi || edge.Loai_ket_noi || "").toString();
+            return raw.split(";").map(s => {
+                const t = s.trim().toLowerCase();
+                if (t === "khái niệm") return "Khái niệm";
+                if (t === "vấn đề") return "Vấn đề";
+                if (t === "kỹ năng") return "Kỹ năng";
+                if (t === "sản phẩm") return "Sản phẩm";
+                return s.trim();
+            }).filter(Boolean);
+        }
+
+        function getPrimaryCriterionColor(edge) {
+            const list = getEdgeCriteriaList(edge);
+            for (const c of list) {
+                if (CRITERIA_COLORS[c]) return CRITERIA_COLORS[c];
+            }
+            return "#64748B";
+        }
+
+        // =========================================================================
+        // 3. TÍNH TOÁN CHỈ SỐ & CẬP NHẬT DASHBOARD
+        // =========================================================================
+        function updateDashboardMetrics() {
+            const { nodes, edges, totalRecords, connectedRecordsCount, categoriesCount, reviewCount } = appState.data;
+            const N = nodes.length;
+            const E = edges.length;
+
+            // Tính toán KPI
+            const recordsVal = totalRecords || N;
+            const connectedVal = connectedRecordsCount || nodes.filter(n => edges.some(e => e.Source === n.Id || e.Target === n.Id)).length;
+            const coveragePct = recordsVal > 0 ? ((connectedVal / recordsVal) * 100).toFixed(1) : "0.0";
+
+            document.getElementById("kpi-records").textContent = recordsVal;
+            document.getElementById("kpi-coverage").textContent = `${coveragePct}%`;
+            document.getElementById("kpi-connected-nodes").textContent = `(${connectedVal} nút liên kết)`;
+            document.getElementById("kpi-categories").textContent = categoriesCount || 5;
+            document.getElementById("kpi-review").textContent = reviewCount !== undefined ? reviewCount : 16;
+            document.getElementById("kpi-accepted-edges").textContent = E;
+
+            // Tính chỉ số đồ thị Gephi (Đồ thị vô hướng: Density = 2E / [N*(N-1)])
+            const avgDegree = N > 0 ? ((2 * E) / N).toFixed(2) : "0.00";
+            const density = N > 1 ? ((2 * E) / (N * (N - 1))).toFixed(3) : "0.000";
+
+            document.getElementById("stat-nodes").textContent = N;
+            document.getElementById("stat-edges").textContent = E;
+            document.getElementById("stat-avg-degree").textContent = avgDegree;
+            document.getElementById("stat-density").textContent = density;
+
+            renderDonutChart(edges, density);
+            renderPairsChart(nodes, edges);
+            renderThemes();
+            renderEdgesTable();
+            renderNetworkGraph();
+        }
+
+        // =========================================================================
+        // 4. VẼ MẠNG LƯỚI TƯƠNG TÁC KIỂU GEPHI (D3 FORCE SIMULATION)
+        // =========================================================================
+        function renderNetworkGraph() {
+            const container = document.getElementById("network-container");
+            // Xóa SVG cũ nếu có
+            d3.select(container).select("svg").remove();
+
+            const width = container.clientWidth || 650;
+            const height = container.clientHeight || 400;
+
+            // Lọc nút theo môn học đang bật
+            const filteredNodes = appState.data.nodes
+                .filter(n => appState.activeSubjects.has(n.Mon_hoc))
+                .map(n => ({ ...n }));
+
+            const nodeIds = new Set(filteredNodes.map(n => n.Id));
+
+            // Lọc cạnh theo tiêu chí & nút tồn tại
+            const filteredEdges = appState.data.edges
+                .filter(e => {
+                    const critMatch = appState.activeCriterion === "ALL" || getEdgeCriteriaList(e).includes(appState.activeCriterion);
+                    const themeMatch = appState.activeTheme === "ALL" || e.Theme === appState.activeTheme;
+                    return critMatch && themeMatch && nodeIds.has(e.Source) && nodeIds.has(e.Target);
+                })
+                .map(e => ({ ...e, source: e.Source, target: e.Target }));
+
+            // Tính Degree (bậc kết nối) cho từng nút
+            const degreeMap = {};
+            filteredNodes.forEach(n => degreeMap[n.Id] = 0);
+            filteredEdges.forEach(e => {
+                degreeMap[e.source] = (degreeMap[e.source] || 0) + 1;
+                degreeMap[e.target] = (degreeMap[e.target] || 0) + 1;
+            });
+
+            const svg = d3.select(container)
+                .append("svg")
+                .attr("viewBox", [0, 0, width, height]);
+
+            const g = svg.append("g");
+
+            // Zoom & Pan
+            const zoom = d3.zoom()
+                .scaleExtent([0.4, 3.5])
+                .on("zoom", (event) => {
+                    g.attr("transform", event.transform);
+                });
+            svg.call(zoom);
+            appState.svg = svg;
+            appState.zoom = zoom;
+
+            // ForceAtlas 2 style simulation
+            const simulation = d3.forceSimulation(filteredNodes)
+                .force("link", d3.forceLink(filteredEdges).id(d => d.Id).distance(85).strength(0.75))
+                .force("charge", d3.forceManyBody().strength(-165))
+                .force("x", d3.forceX(width / 2).strength(0.08))
+                .force("y", d3.forceY(height / 2).strength(0.08))
+                .force("center", d3.forceCenter(width / 2, height / 2))
+                .force("collide", d3.forceCollide().radius(d => 16 + (degreeMap[d.Id] || 0) * 3));
+
+            appState.simulation = simulation;
+
+            // Vẽ các cạnh (Edges)
+            const link = g.append("g")
+                .selectAll("line")
+                .data(filteredEdges)
+                .join("line")
+                .attr("stroke", d => getPrimaryCriterionColor(d))
+                .attr("stroke-opacity", 0.55)
+                .attr("stroke-width", d => Math.max(1.8, (d.Weight || 1) * 1.1))
+                .style("cursor", "pointer")
+                .on("mouseover", function() {
+                    d3.select(this).attr("stroke-opacity", 1).attr("stroke-width", 4);
+                })
+                .on("mouseout", function(event, d) {
+                    d3.select(this).attr("stroke-opacity", 0.55).attr("stroke-width", Math.max(1.8, (d.Weight || 1) * 1.1));
+                })
+                .on("click", (event, d) => {
+                    event.stopPropagation();
+                    inspectEdge(d);
+                });
+
+            // Vẽ nhóm Nút (Nodes)
+            const node = g.append("g")
+                .selectAll("g")
+                .data(filteredNodes)
+                .join("g")
+                .style("cursor", "pointer")
+                .call(d3.drag()
+                    .on("start", (event, d) => {
+                        if (!event.active) simulation.alphaTarget(0.3).restart();
+                        d.fx = d.x;
+                        d.fy = d.y;
+                    })
+                    .on("drag", (event, d) => {
+                        d.fx = event.x;
+                        d.fy = event.y;
+                    })
+                    .on("end", (event, d) => {
+                        if (!event.active) simulation.alphaTarget(0);
+                        d.fx = null;
+                        d.fy = null;
+                    })
+                )
+                .on("click", (event, d) => {
+                    event.stopPropagation();
+                    inspectNode(d, degreeMap[d.Id] || 0);
+                });
+
+            // Vòng tròn nút (kích thước theo Degree)
+            node.append("circle")
+                .attr("r", d => 8 + (degreeMap[d.Id] || 0) * 2.4)
+                .attr("fill", d => SUBJECT_COLORS[d.Mon_hoc] || "#64748B")
+                .attr("stroke", "#FFFFFF")
+                .attr("stroke-width", 2)
+                .style("filter", "drop-shadow(0px 2px 4px rgba(15,23,42,0.15))");
+
+            // Nhãn mã YCCĐ trên nút
+            node.append("text")
+                .text(d => d.Id)
+                .attr("dy", d => -(11 + (degreeMap[d.Id] || 0) * 2.4))
+                .attr("text-anchor", "middle")
+                .attr("font-size", "10px")
+                .attr("font-weight", "700")
+                .attr("fill", "#334155")
+                .style("pointer-events", "none");
+
+            simulation.on("tick", () => {
+                link
+                    .attr("x1", d => d.source.x)
+                    .attr("y1", d => d.source.y)
+                    .attr("x2", d => d.target.x)
+                    .attr("y2", d => d.target.y);
+
+                node.attr("transform", d => `translate(${d.x},${d.y})`);
+            });
+        }
+
+        function resetZoom() {
+            if (appState.svg && appState.zoom) {
+                appState.svg.transition().duration(500).call(appState.zoom.transform, d3.zoomIdentity);
+            }
+        }
+
+        // Hiển thị thông tin chi tiết khi nhấp vào Nút
+        function inspectNode(nodeData, degree) {
+            const panel = document.getElementById("inspector-content");
+            const badgeColor = SUBJECT_COLORS[nodeData.Mon_hoc] || "#4F46E5";
+            panel.innerHTML = `
+                <div class="flex flex-wrap items-center gap-2 mb-1">
+                    <span class="px-2 py-0.5 rounded-md text-white font-bold text-[11px]" style="background:${badgeColor}">${nodeData.Mon_hoc}</span>
+                    <span class="font-bold text-slate-900">Mã YCCĐ: ${nodeData.Ma_YCCD}</span>
+                    <span class="text-slate-500">• Bậc kết nối (Degree): <strong class="text-indigo-700">${degree}</strong></span>
+                    <span class="text-slate-500">• Mạch: <strong>${nodeData.Mach_noi_dung || ""}</strong></span>
+                </div>
+                <p class="text-slate-700 mb-1"><strong>Yêu cầu cần đạt (nguyên văn):</strong> "${nodeData.Noi_dung_YCCD}"</p>
+                <p class="text-slate-500 text-[11px]"><strong>Từ khóa YCCĐ:</strong> ${nodeData.Tu_khoa_YCCD || ""} • <strong>Từ khóa cạnh:</strong> ${nodeData.Nhom_tu_khoa || ""}</p>
+            `;
+        }
+
+        // Hiển thị thông tin chi tiết khi nhấp vào Cạnh
+        function inspectEdge(edgeData) {
+            const panel = document.getElementById("inspector-content");
+            const srcId = typeof edgeData.source === "object" ? edgeData.source.Id : edgeData.Source;
+            const tgtId = typeof edgeData.target === "object" ? edgeData.target.Id : edgeData.Target;
+            const srcNode = appState.data.nodes.find(n => n.Id === srcId);
+            const tgtNode = appState.data.nodes.find(n => n.Id === tgtId);
+            const critColor = getPrimaryCriterionColor(edgeData);
+
+            panel.innerHTML = `
+                <div class="flex flex-wrap items-center gap-2 mb-1">
+                    <span class="px-2 py-0.5 rounded-md text-white font-bold text-[11px]" style="background:${critColor}">Tiêu chí: ${edgeData.Tieu_chi || edgeData.Loai_ket_noi || ""}</span>
+                    <span class="font-bold text-slate-900">${srcNode ? srcNode.Mon_hoc : srcId} (${srcId}) ⟷ ${tgtNode ? tgtNode.Mon_hoc : tgtId} (${tgtId})</span>
+                </div>
+                <p class="text-slate-700 mb-1"><strong>Lý do kết nối:</strong> ${edgeData.Ly_do_ket_noi || edgeData.Tu_khoa || ""}</p>
+                <p class="text-indigo-900"><strong>Ý nghĩa sư phạm:</strong> ${edgeData.Y_nghia_su_pham || ""}</p>
+            `;
+        }
+
+        // =========================================================================
+        // 5. BỘ LỌC & CHUYỂN TAB
+        // =========================================================================
+        function switchViewTab(tab) {
+            const btnNet = document.getElementById("tab-btn-network");
+            const btnMat = document.getElementById("tab-btn-matrix");
+            const viewNet = document.getElementById("view-network");
+            const viewMat = document.getElementById("view-matrix");
+
+            if (tab === "network") {
+                btnNet.className = "px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-indigo-600 shadow-sm transition";
+                btnMat.className = "px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition";
+                viewNet.classList.remove("hidden");
+                viewMat.classList.add("hidden");
+                renderNetworkGraph();
+            } else {
+                btnMat.className = "px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-indigo-600 shadow-sm transition";
+                btnNet.className = "px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition";
+                viewMat.classList.remove("hidden");
+                viewNet.classList.add("hidden");
+            }
+        }
+
+        function filterByCriterion(crit) {
+            appState.activeCriterion = crit;
+            document.querySelectorAll(".crit-btn").forEach(btn => {
+                if (btn.dataset.crit === crit) {
+                    btn.className = "crit-btn px-2.5 py-1 rounded-lg font-medium bg-indigo-600 text-white transition";
+                } else {
+                    btn.className = "crit-btn px-2.5 py-1 rounded-lg font-medium bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition";
+                }
+            });
+            renderNetworkGraph();
+        }
+
+        function toggleSubjectFilter(subject) {
+            if (appState.activeSubjects.has(subject)) {
+                if (appState.activeSubjects.size === 1) {
+                    showToast("Cần giữ lại ít nhất 1 môn học trên đồ thị!", "error");
+                    return;
+                }
+                appState.activeSubjects.delete(subject);
+            } else {
+                appState.activeSubjects.add(subject);
+            }
+
+            document.querySelectorAll(".sub-legend").forEach(el => {
+                const sub = el.dataset.sub;
+                el.style.opacity = appState.activeSubjects.has(sub) ? "1" : "0.4";
+            });
+            renderNetworkGraph();
+        }
+
+        function highlightThemeOnNetwork(themeId) {
+            appState.activeTheme = themeId;
+            switchViewTab("network");
+            if (themeId === "ALL") {
+                showToast("Đang hiển thị toàn bộ các cụm kết nối liên môn.");
+            } else {
+                const themeObj = appState.data.themes.find(t => t.id === themeId);
+                showToast(`Đang lọc mạng lưới theo: ${themeObj ? themeObj.title : themeId}`);
+            }
+        }
+
+        // =========================================================================
+        // 6. BIỂU ĐỒ 10 CẶP MÔN HỌC & BIỂU ĐỒ DONUT MẬT ĐỘ MẠNG
+        // =========================================================================
+        function renderPairsChart(nodes, edges) {
+            const subjects = ["Tiếng Việt", "Toán", "Khoa học", "Lịch sử và Địa lí", "Đạo đức"];
+            const nodeSubMap = {};
+            nodes.forEach(n => nodeSubMap[n.Id] = n.Mon_hoc);
+
+            const pairs = [];
+            for (let i = 0; i < subjects.length; i++) {
+                for (let j = i + 1; j < subjects.length; j++) {
+                    const s1 = subjects[i];
+                    const s2 = subjects[j];
+                    const count = edges.filter(e => {
+                        const m1 = nodeSubMap[e.Source];
+                        const m2 = nodeSubMap[e.Target];
+                        return (m1 === s1 && m2 === s2) || (m1 === s2 && m2 === s1);
+                    }).length;
+                    pairs.push({ label: `${s1} – ${s2}`, count });
+                }
+            }
+
+            pairs.sort((a, b) => b.count - a.count);
+            const maxCount = Math.max(...pairs.map(p => p.count), 1);
+
+            const container = document.getElementById("pairs-chart-container");
+            container.innerHTML = pairs.map(p => {
+                const pct = Math.round((p.count / maxCount) * 100);
+                return `
+                    <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                        <div class="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+                            <span>${p.label}</span>
+                            <span class="text-indigo-600">${p.count} kết nối</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                            <div class="h-full bg-indigo-600 rounded-full transition-all duration-500" style="width: ${Math.max(pct, p.count > 0 ? 8 : 0)}%"></div>
+                        </div>
+                    </div>
+                `;
+            }).join("");
+        }
+
+        function renderDonutChart(edges, density) {
+            const criteriaList = ["Khái niệm", "Vấn đề", "Kỹ năng", "Sản phẩm"];
+            const counts = criteriaList.map(c => ({
+                name: c,
+                count: edges.filter(e => getEdgeCriteriaList(e).includes(c)).length,
+                color: CRITERIA_COLORS[c]
+            }));
+
+            const totalTags = counts.reduce((sum, item) => sum + item.count, 0) || 1;
+            const total = edges.length || 1;
+            const radius = 70;
+            const circumference = 2 * Math.PI * radius;
+            let accumulatedPct = 0;
+
+            const circlesSVG = counts.map(item => {
+                const pct = item.count / totalTags;
+                const strokeDasharray = `${pct * circumference} ${circumference}`;
+                const strokeDashoffset = -accumulatedPct * circumference;
+                accumulatedPct += pct;
+                return `
+                    <circle r="${radius}" cx="96" cy="96" fill="transparent"
+                        stroke="${item.color}" stroke-width="22"
+                        stroke-dasharray="${strokeDasharray}"
+                        stroke-dashoffset="${strokeDashoffset}"
+                        transform="rotate(-90 96 96)"
+                    />
+                `;
+            }).join("");
+
+            document.getElementById("donut-chart-wrapper").innerHTML = `
+                <svg width="192" height="192" viewBox="0 0 192 192">
+                    <circle r="${radius}" cx="96" cy="96" fill="transparent" stroke="#F1F5F9" stroke-width="22" />
+                    ${circlesSVG}
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">DENSITY</span>
+                    <span class="text-2xl font-extrabold text-slate-900">${density}</span>
+                    <span class="text-[11px] text-emerald-600 font-semibold">${edges.length} cạnh</span>
+                </div>
+            `;
+
+            document.getElementById("criteria-legend").innerHTML = counts.map(item => {
+                const pct = Math.round((item.count / total) * 100);
+                return `
+                    <div class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full" style="background:${item.color}"></span>
+                            <span class="font-medium text-slate-700">${item.name}</span>
+                        </div>
+                        <span class="font-bold text-slate-900">${item.count} <span class="text-slate-400 font-normal">(${pct}%)</span></span>
+                    </div>
+                `;
+            }).join("");
+        }
+
+        // =========================================================================
+        // 7. RENDER 3 CHỦ ĐỀ TÍCH HỢP & BẢNG DỮ LIỆU EDGES
+        // =========================================================================
+        function renderThemes() {
+            const container = document.getElementById("themes-container");
+            container.innerHTML = appState.data.themes.map(t => `
+                <article class="card-dashboard p-5 flex flex-col justify-between border-t-4 border-t-indigo-600">
+                    <div>
+                        <span class="inline-block text-[10px] font-bold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-md mb-2">
+                            ${t.badge}
+                        </span>
+                        <h3 class="text-base font-extrabold text-slate-900 mb-2">${t.title}</h3>
+                        
+                        <div class="bg-amber-50/70 border border-amber-100 rounded-xl p-2.5 mb-3 text-xs">
+                            <strong class="text-amber-900">Vấn đề thực tiễn:</strong>
+                            <span class="text-amber-800">${t.problem}</span>
+                        </div>
+
+                        <div class="space-y-2 mb-3">
+                            <p class="text-xs font-bold text-slate-700">YCCĐ & Mục tiêu từng môn tích hợp:</p>
+                            <ul class="space-y-1.5 text-xs text-slate-600">
+                                ${t.yccdList.map(y => `
+                                    <li class="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                        <span class="font-bold" style="color:${SUBJECT_COLORS[y.sub] || '#334155'}">${y.sub} (${y.code}):</span>
+                                        <span>${y.text}</span>
+                                    </li>
+                                `).join("")}
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 space-y-2 text-xs">
+                        <div>
+                            <strong class="text-emerald-700">Sản phẩm học tập:</strong>
+                            <span class="text-slate-700">${t.product}</span>
+                        </div>
+                        <div>
+                            <strong class="text-indigo-700">Ý nghĩa sư phạm:</strong>
+                            <span class="text-slate-600">${t.pedagogy}</span>
+                        </div>
+                        <button onclick="highlightThemeOnNetwork('${t.id}')" class="mt-2 w-full py-2 px-3 rounded-xl bg-slate-900 text-white font-semibold text-xs hover:bg-indigo-600 transition flex items-center justify-center gap-1.5">
+                            <i data-lucide="network" class="w-3.5 h-3.5"></i>
+                            Xem cụm kết nối trên mạng lưới
+                        </button>
+                    </div>
+                </article>
+            `).join("");
+            lucide.createIcons();
+        }
+
+        function renderEdgesTable() {
+            const query = (document.getElementById("edge-search").value || "").toLowerCase().trim();
+            const nodeMap = {};
+            appState.data.nodes.forEach(n => nodeMap[n.Id] = n);
+
+            const filtered = appState.data.edges.filter(e => {
+                const sNode = nodeMap[e.Source];
+                const tNode = nodeMap[e.Target];
+                const text = `${e.Source} ${e.Target} ${sNode?.Mon_hoc || ''} ${tNode?.Mon_hoc || ''} ${e.Tieu_chi} ${e.Ly_do_ket_noi}`.toLowerCase();
+                return text.includes(query);
+            });
+
+            const tbody = document.getElementById("edges-table-body");
+            tbody.innerHTML = filtered.map(e => {
+                const sNode = nodeMap[e.Source];
+                const tNode = nodeMap[e.Target];
+                return `
+                    <tr class="hover:bg-slate-50/80 transition">
+                        <td class="py-2.5 px-3 align-top">
+                            <span class="font-bold text-slate-900">${e.Source}</span>
+                            <div class="text-[11px] font-medium" style="color:${SUBJECT_COLORS[sNode?.Mon_hoc] || '#64748B'}">${sNode?.Mon_hoc || ''}</div>
+                        </td>
+                        <td class="py-2.5 px-3 align-top">
+                            <span class="font-bold text-slate-900">${e.Target}</span>
+                            <div class="text-[11px] font-medium" style="color:${SUBJECT_COLORS[tNode?.Mon_hoc] || '#64748B'}">${tNode?.Mon_hoc || ''}</div>
+                        </td>
+                        <td class="py-2.5 px-3 align-top">
+                            <div class="flex flex-wrap gap-1">
+                                ${getEdgeCriteriaList(e).map(c => `<span class="inline-block px-2 py-0.5 rounded-md text-white font-semibold text-[11px]" style="background:${CRITERIA_COLORS[c] || '#64748B'}">${c}</span>`).join("")}
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 align-top text-slate-700 max-w-xs">${e.Ly_do_ket_noi}</td>
+                        <td class="py-2.5 px-3 align-top text-slate-600 max-w-xs">${e.Y_nghia_su_pham}</td>
+                    </tr>
+                `;
+            }).join("");
+        }
+
+        // =========================================================================
+        // 8. XUẤT / NHẬP FILE CSV UTF-8 CHUẨN GEPHI
+        // =========================================================================
+        function escapeCSV(val) {
+            if (val === null || val === undefined) return '""';
+            const str = String(val).replace(/"/g, '""');
+            return `"${str}"`;
+        }
+
+        function downloadCSVFile(filename, csvContent) {
+            // Thêm BOM \uFEFF để Excel & Gephi đọc chuẩn tiếng Việt UTF-8
+            const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.setAttribute("download", filename);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        function exportNodesCSV() {
+            const headers = ["Id", "Label", "Mon_hoc", "Ma_YCCD", "Nhom_tu_khoa", "Noi_dung_YCCD"];
+            const rows = appState.data.nodes.map(n => [
+                escapeCSV(n.Id),
+                escapeCSV(n.Label),
+                escapeCSV(n.Mon_hoc),
+                escapeCSV(n.Ma_YCCD),
+                escapeCSV(n.Nhom_tu_khoa),
+                escapeCSV(n.Noi_dung_YCCD)
+            ].join(","));
+
+            downloadCSVFile("Nodes.csv", [headers.join(","), ...rows].join("\n"));
+            showToast("Đã xuất tệp Nodes.csv (UTF-8) chuẩn nhập vào Gephi!");
+        }
+
+        function exportEdgesCSV() {
+            const headers = ["Source", "Target", "Type", "Weight", "Tieu_chi", "Ly_do_ket_noi", "Y_nghia_su_pham"];
+            const rows = appState.data.edges.map(e => [
+                escapeCSV(e.Source),
+                escapeCSV(e.Target),
+                escapeCSV(e.Type || "Undirected"),
+                escapeCSV(e.Weight || 1),
+                escapeCSV(e.Tieu_chi),
+                escapeCSV(e.Ly_do_ket_noi),
+                escapeCSV(e.Y_nghia_su_pham)
+            ].join(","));
+
+            downloadCSVFile("Edges.csv", [headers.join(","), ...rows].join("\n"));
+            showToast("Đã xuất tệp Edges.csv (UTF-8) chuẩn nhập vào Gephi!");
+        }
+
+        function toggleUploadModal(show) {
+            const modal = document.getElementById("upload-modal");
+            if (show) modal.classList.remove("hidden");
+            else modal.classList.add("hidden");
+        }
+
+        function parseCSVText(text) {
+            const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(l => l.trim() !== "");
+            if (lines.length < 2) return [];
+            const headers = lines[0].split(",").map(h => h.replace(/^"|"$/g, "").trim());
+            const result = [];
+
+            for (let i = 1; i < lines.length; i++) {
+                // Parse dòng CSV có hỗ trợ dấu ngoặc kép
+                const values = [];
+                let current = "";
+                let inQuotes = false;
+                for (let char of lines[i]) {
+                    if (char === '"') {
+                        inQuotes = !inQuotes;
+                    } else if (char === "," && !inQuotes) {
+                        values.push(current.trim());
+                        current = "";
+                    } else {
+                        current += char;
+                    }
+                }
+                values.push(current.trim());
+
+                const obj = {};
+                headers.forEach((h, idx) => {
+                    obj[h] = (values[idx] || "").replace(/^"|"$/g, "");
+                });
+                result.push(obj);
+            }
+            return result;
+        }
+
+        async function processUploadedCSV() {
+            const nodesFile = document.getElementById("file-nodes").files[0];
+            const edgesFile = document.getElementById("file-edges").files[0];
+
+            if (!nodesFile || !edgesFile) {
+                showToast("Vui lòng chọn đầy đủ cả 2 tệp Nodes.csv và Edges.csv!", "error");
+                return;
+            }
+
+            try {
+                const nodesText = await nodesFile.text();
+                const edgesText = await edgesFile.text();
+
+                const parsedNodes = parseCSVText(nodesText);
+                const parsedEdges = parseCSVText(edgesText);
+
+                if (parsedNodes.length === 0 || parsedEdges.length === 0) {
+                    showToast("Dữ liệu trong tệp CSV không hợp lệ hoặc bị trống!", "error");
+                    return;
+                }
+
+                appState.data.nodes = parsedNodes;
+                appState.data.edges = parsedEdges;
+                appState.data.totalRecords = parsedNodes.length;
+                appState.data.connectedRecordsCount = null;
+                appState.data.reviewCount = 0;
+
+                toggleUploadModal(false);
+                updateDashboardMetrics();
+                showToast(`Đã nạp thành công ${parsedNodes.length} nút và ${parsedEdges.length} cạnh!`);
+            } catch (err) {
+                showToast("Lỗi khi đọc tệp CSV. Vui lòng kiểm tra định dạng UTF-8.", "error");
+            }
+        }
+
+        function loadSampleData() {
+            appState.data = JSON.parse(JSON.stringify(SAMPLE_DATASET));
+            appState.activeCriterion = "ALL";
+            appState.activeTheme = "ALL";
+            appState.activeSubjects = new Set(["Tiếng Việt", "Toán", "Khoa học", "Lịch sử và Địa lí", "Đạo đức"]);
+            document.querySelectorAll(".sub-legend").forEach(el => el.style.opacity = "1");
+            updateDashboardMetrics();
+            showToast("Đã khôi phục bộ dữ liệu chuẩn 31 nút – 18 cạnh (từ 289 YCCĐ lớp 4)!");
+        }
+
+        // Khởi tạo ứng dụng khi tải trang xong
+        window.onload = function () {
+            lucide.createIcons();
+            updateDashboardMetrics();
+        };
+
+        // Tự động co giãn đồ thị khi thay đổi kích thước màn hình
+        window.addEventListener("resize", () => {
+            if (!document.getElementById("view-network").classList.contains("hidden")) {
+                renderNetworkGraph();
+            }
+        });
+    </script>
+</body>
+</html>
